@@ -21,7 +21,7 @@ enum LocationError: LocalizedError {
 @MainActor
 final class LocationManager: NSObject {
     private let clManager = CLLocationManager()
-    private var continuation: CheckedContinuation<CLLocation, Error>?
+    private var continuations: [UUID: CheckedContinuation<CLLocation, Error>] = [:]
 
     override init() {
         super.init()
@@ -30,34 +30,40 @@ final class LocationManager: NSObject {
     }
 
     func currentLocation() async throws -> CLLocation {
-        return try await withCheckedThrowingContinuation { [weak self] (cont: CheckedContinuation<CLLocation, Error>) in
-            guard let self else {
-                cont.resume(throwing: LocationError.unavailable)
-                return
-            }
+        let id = UUID()
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            let location = try await withCheckedThrowingContinuation {
+                (continuation: CheckedContinuation<CLLocation, Error>) in
+                let shouldRequest = continuations.isEmpty
+                continuations[id] = continuation
+                guard shouldRequest else { return }
 
-            if let existing = self.continuation {
-                existing.resume(throwing: LocationError.unavailable)
-                self.continuation = nil
-            }
-
-            self.continuation = cont
-
-            switch clManager.authorizationStatus {
-            case .notDetermined:
-                clManager.requestWhenInUseAuthorization()
-            case .authorizedWhenInUse, .authorizedAlways:
-                if let cached = self.bestAvailableLocation() {
-                    self.deliver(.success(cached))
-                } else {
-                    clManager.requestLocation()
+                switch clManager.authorizationStatus {
+                case .notDetermined:
+                    clManager.requestWhenInUseAuthorization()
+                case .authorizedWhenInUse, .authorizedAlways:
+                    requestLocation()
+                case .denied, .restricted:
+                    deliver(.failure(LocationError.denied))
+                @unknown default:
+                    deliver(.failure(LocationError.unavailable))
                 }
-            case .denied, .restricted:
-                self.continuation = nil
-                cont.resume(throwing: LocationError.denied)
-            @unknown default:
-                clManager.requestWhenInUseAuthorization()
             }
+            try Task.checkCancellation()
+            return location
+        } onCancel: {
+            Task { @MainActor in
+                self.continuations.removeValue(forKey: id)?.resume(throwing: CancellationError())
+            }
+        }
+    }
+
+    private func requestLocation() {
+        if let cached = bestAvailableLocation() {
+            deliver(.success(cached))
+        } else {
+            clManager.requestLocation()
         }
     }
 
@@ -70,11 +76,11 @@ final class LocationManager: NSObject {
     }
 
     private func deliver(_ result: Result<CLLocation, Error>) {
-        switch result {
-        case .success(let loc): continuation?.resume(returning: loc)
-        case .failure(let err): continuation?.resume(throwing: err)
+        let pending = continuations.values
+        continuations.removeAll()
+        for continuation in pending {
+            continuation.resume(with: result)
         }
-        continuation = nil
     }
 }
 
@@ -93,13 +99,10 @@ extension LocationManager: @preconcurrency CLLocationManagerDelegate {
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        guard !continuations.isEmpty else { return }
         switch manager.authorizationStatus {
         case .authorizedWhenInUse, .authorizedAlways:
-            if let cached = bestAvailableLocation() {
-                deliver(.success(cached))
-            } else {
-                manager.requestLocation()
-            }
+            requestLocation()
         case .denied, .restricted:
             deliver(.failure(LocationError.denied))
         default:

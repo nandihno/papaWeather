@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 100 100">
+<defs>
+</defs>
+<path d="M10.00 29.00 L63.00 29.00" stroke="#e99c50" stroke-width="8" stroke-linecap="round"/>
+<path d="M30.00 47.00 L91.00 47.00" stroke="#e99c50" stroke-width="8" stroke-linecap="round"/>
+<path d="M8.00 65.00 L58.00 65.00" stroke="#e99c50" stroke-width="8" stroke-linecap="round"/>
+<path d="M47.00 83.00 L83.00 83.00" stroke="#e99c50" stroke-width="8" stroke-linecap="round"/>
+</svg>

@@ -43,6 +43,8 @@
 		BAFCF0182FA07AA5002683F1 /* papaWeather/stations.json in Resources */ = {isa = PBXBuildFile; fileRef = BAFCD0122FA07AA5002683F1 /* papaWeather/stations.json */; };
 		BAFCF0192FA07AA5002683F1 /* papaWeatherWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = BAFCW0012FA07AA5002683F1 /* papaWeatherWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		BAFCF0202FA07AA5002683F1 /* papaWeather/Services/WeatherWarningIndexStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFCD0082FA07AA5002683F1 /* papaWeather/Services/WeatherWarningIndexStore.swift */; };
+		FADE10012FA07AA5002683F1 /* papaWeather/UI/WeatherIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = FADE10022FA07AA5002683F1 /* papaWeather/UI/WeatherIcon.swift */; };
+		FADE10032FA07AA5002683F1 /* papaWeather/WeatherArt.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FADE10042FA07AA5002683F1 /* papaWeather/WeatherArt.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -118,6 +120,8 @@
 		BAFCW0092FA07AA5002683F1 /* papaWeather/Services/WidgetDataStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = papaWeather/Services/WidgetDataStore.swift; sourceTree = SOURCE_ROOT; };
 		BAFCW0102FA07AA5002683F1 /* papaWeather/UI/AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = papaWeather/UI/AppTheme.swift; sourceTree = SOURCE_ROOT; };
 		BAFCW0112FA07AA5002683F1 /* papaWeather/UI/WeatherBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = papaWeather/UI/WeatherBackground.swift; sourceTree = SOURCE_ROOT; };
+		FADE10022FA07AA5002683F1 /* papaWeather/UI/WeatherIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = papaWeather/UI/WeatherIcon.swift; sourceTree = SOURCE_ROOT; };
+		FADE10042FA07AA5002683F1 /* papaWeather/WeatherArt.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = papaWeather/WeatherArt.xcassets; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -221,6 +225,8 @@
 				BAFCW0072FA07AA5002683F1 /* Info.plist */,
 				BAFCW0082FA07AA5002683F1 /* papaWeatherWidgets.entitlements */,
 				BAFCW0092FA07AA5002683F1 /* papaWeather/Services/WidgetDataStore.swift */,
+				FADE10042FA07AA5002683F1 /* papaWeather/WeatherArt.xcassets */,
+				FADE10022FA07AA5002683F1 /* papaWeather/UI/WeatherIcon.swift */,
 				BAFCW0102FA07AA5002683F1 /* papaWeather/UI/AppTheme.swift */,
 				BAFCW0112FA07AA5002683F1 /* papaWeather/UI/WeatherBackground.swift */,
 			);
@@ -357,6 +363,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BAFCF0182FA07AA5002683F1 /* papaWeather/stations.json in Resources */,
+				FADE10032FA07AA5002683F1 /* papaWeather/WeatherArt.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -401,6 +408,7 @@
 				BAFCF0042FA07AA5002683F1 /* WidgetViews.swift in Sources */,
 				BAFCF0052FA07AA5002683F1 /* WidgetLocationManager.swift in Sources */,
 				BAFCF0062FA07AA5002683F1 /* papaWeather/Services/WidgetDataStore.swift in Sources */,
+				FADE10012FA07AA5002683F1 /* papaWeather/UI/WeatherIcon.swift in Sources */,
 				BAFCF0072FA07AA5002683F1 /* papaWeather/Services/SharedAppStorage.swift in Sources */,
 				BAFCF0082FA07AA5002683F1 /* papaWeather/Services/WeatherService.swift in Sources */,
 				BAFCF0092FA07AA5002683F1 /* papaWeather/Services/LocationManager.swift in Sources */,
@@ -562,7 +570,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = papaWeather/papaWeather.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 18;
+				CURRENT_PROJECT_VERSION = 24;
 				DEVELOPMENT_TEAM = D58U53H2X6;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -579,7 +587,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.02;
+				MARKETING_VERSION = 2.2;
 				PRODUCT_BUNDLE_IDENTIFIER = org.nando.papaWeather;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -601,7 +609,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = papaWeather/papaWeather.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 18;
+				CURRENT_PROJECT_VERSION = 24;
 				DEVELOPMENT_TEAM = D58U53H2X6;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -618,7 +626,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.02;
+				MARKETING_VERSION = 2.2;
 				PRODUCT_BUNDLE_IDENTIFIER = org.nando.papaWeather;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;

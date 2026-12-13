@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 100 100">
+<defs>
+<linearGradient id="moon" x1="0%" y1="0%" x2="22%" y2="100%"><stop offset="0%" stop-color="#fffbd5"/><stop offset="50%" stop-color="#ffe7a3"/><stop offset="100%" stop-color="#ffb755"/></linearGradient>
+</defs>
+<path d="M45 10 A41 41 0 1 0 90 63 A37 37 0 0 1 45 10Z" fill="url(#moon)" stroke="#f2b65c" stroke-width="2" stroke-linejoin="round"/>
+<path d="M70 7 Q72 20 83 22 Q72 24 70 37 Q68 24 57 22 Q68 20 70 7 M86 38 Q87 46 94 47 Q87 48 86 56 Q85 48 78 47 Q85 46 86 38" fill="#ffcc54" stroke="none" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

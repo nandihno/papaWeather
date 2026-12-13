@@ -51,118 +51,277 @@ struct BOMDataPoint: Decodable {
     }
 }
 
-// MARK: - Forecast location lookup
+// MARK: - Place autocomplete
 
-struct BOMLocationSearchResponse: Decodable {
-    let data: [BOMLocationSearchItem]
+struct BOMPlaceAutocompleteResponse: Decodable {
+    let candidates: [BOMPlaceCandidate]
 }
 
-struct BOMLocationSearchItem: Decodable {
-    let geohash: String
+struct BOMPlaceCandidate: Decodable {
+    let id: String?
     let name: String
+    let state: String?
+    let timezone: String?
+    let coordinate: BOMCoordinate?
+    let gridcells: BOMGridcells?
+}
+
+struct BOMCoordinate: Decodable {
+    let latitude: Double
+    let longitude: Double
+}
+
+struct BOMGridcells: Decodable {
+    let forecast: BOMForecastGridcell?
+}
+
+struct BOMForecastGridcell: Decodable {
+    let x: Int
+    let y: Int
+}
+
+struct BOMResolvedPlace {
+    let id: String
+    let name: String
+    let gridX: Int
+    let gridY: Int
+    let timezone: String
+}
+
+// MARK: - Forecast shared metadata
+
+struct BOMForecastMeta: Decodable {
+    let localTimezone: String?
+
+    enum CodingKeys: String, CodingKey {
+        case localTimezone = "local_timezone"
+    }
+}
+
+struct BOMForecastWeather: Decodable {
+    let iconCode: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case iconCode = "icon_code"
+    }
 }
 
 // MARK: - Daily forecast
 
 struct BOMDailyForecastResponse: Decodable {
-    let data: [BOMDailyForecastDay]
+    let meta: BOMForecastMeta?
+    let fcst: BOMDailyForecastContainer
+}
+
+struct BOMDailyForecastContainer: Decodable {
+    let daily: [BOMDailyForecastDay]
 }
 
 struct BOMDailyForecastDay: Decodable {
-    let rain: BOMForecastRain?
-    let uv: BOMForecastUV?
-    let astronomical: BOMForecastAstronomical?
-    let date: String
-    let tempMax: Int?
-    let tempMin: Int?
-    let extendedText: String?
-    let shortText: String?
-    let fireDanger: String?
-    let now: BOMForecastNow?
+    let dateUtc: String
+    let atm: BOMDailyAtm?
+    let astro: BOMDailyAstro?
 
     enum CodingKeys: String, CodingKey {
-        case rain
-        case uv
-        case astronomical
-        case date
-        case tempMax = "temp_max"
-        case tempMin = "temp_min"
-        case extendedText = "extended_text"
-        case shortText = "short_text"
-        case fireDanger = "fire_danger"
-        case now
+        case dateUtc = "date_utc"
+        case atm
+        case astro
     }
 }
 
-struct BOMForecastAstronomical: Decodable {
-    let sunriseTime: String?
-    let sunsetTime: String?
+struct BOMDailyAtm: Decodable {
+    let surfAir: BOMDailySurfAir?
 
     enum CodingKeys: String, CodingKey {
-        case sunriseTime = "sunrise_time"
-        case sunsetTime  = "sunset_time"
+        case surfAir = "surf_air"
     }
 }
 
-struct BOMForecastRain: Decodable {
-    let amount: BOMForecastRainAmount?
-    let chance: Int?
-    let chanceOfNoRainCategory: String?
+struct BOMDailySurfAir: Decodable {
+    let tempMaxCel: Double?
+    let tempMinCel: Double?
+    let precip: BOMDailyPrecip?
+    let weather: BOMForecastWeather?
+    let radiation: BOMDailyRadiation?
 
     enum CodingKeys: String, CodingKey {
-        case amount
-        case chance
-        case chanceOfNoRainCategory = "chance_of_no_rain_category"
+        case tempMaxCel = "temp_max_cel"
+        case tempMinCel = "temp_min_cel"
+        case precip
+        case weather
+        case radiation
     }
 }
 
-struct BOMForecastRainAmount: Decodable {
-    let min: Int?
-    let max: Int?
-}
-
-struct BOMForecastUV: Decodable {
-    let category: String?
-}
-
-// MARK: - Hourly forecast
-
-struct BOMHourlyForecastResponse: Decodable {
-    let data: [BOMHourlyForecastPoint]
-}
-
-struct BOMHourlyForecastPoint: Decodable {
-    let rain: BOMHourlyRain?
-    let temp: Int?
-    let tempFeelsLike: Int?
-    let wind: BOMHourlyWind?
-    let relativeHumidity: Int?
-    let iconDescriptor: String?
-    let time: String
-    let isNight: Bool?
+struct BOMDailyPrecip: Decodable {
+    let anyProbabilityPercent: Double?
+    let anyRestOfDayProbabilityPercent: Double?
+    let prob10mmPercent: Double?
+    let prob25mmPercent: Double?
+    let exceeding10PercentChanceTotalMm: Double?
+    let exceeding25PercentChanceTotalMm: Double?
+    let exceeding50PercentChanceTotalMm: Double?
 
     enum CodingKeys: String, CodingKey {
-        case rain, temp, wind, time
-        case tempFeelsLike    = "temp_feels_like"
-        case relativeHumidity = "relative_humidity"
-        case iconDescriptor   = "icon_descriptor"
-        case isNight          = "is_night"
+        case anyProbabilityPercent           = "any_probability_percent"
+        case anyRestOfDayProbabilityPercent  = "any_restofday_probability_percent"
+        case prob10mmPercent                 = "10mm_probability_percent"
+        case prob25mmPercent                 = "25mm_probability_percent"
+        case exceeding10PercentChanceTotalMm = "exceeding_10percentchance_total_mm"
+        case exceeding25PercentChanceTotalMm = "exceeding_25percentchance_total_mm"
+        case exceeding50PercentChanceTotalMm = "exceeding_50percentchance_total_mm"
     }
 }
 
-struct BOMHourlyRain: Decodable {
-    let chance: Int?
-}
-
-struct BOMHourlyWind: Decodable {
-    let speedKilometre: Int?
-    let gustSpeedKilometre: Int?
-    let direction: String?
+struct BOMDailyRadiation: Decodable {
+    let uvClearSkyMaxCode: Double?
+    let uvPeriodStart: String?
+    let uvPeriodEnd: String?
 
     enum CodingKeys: String, CodingKey {
-        case speedKilometre     = "speed_kilometre"
-        case gustSpeedKilometre = "gust_speed_kilometre"
-        case direction
+        case uvClearSkyMaxCode = "uv_clear_sky_max_code"
+        case uvPeriodStart     = "uv_period_start"
+        case uvPeriodEnd       = "uv_period_end"
+    }
+}
+
+struct BOMDailyAstro: Decodable {
+    let sunriseUtc: String?
+    let sunsetUtc: String?
+
+    enum CodingKeys: String, CodingKey {
+        case sunriseUtc = "sunrise_utc"
+        case sunsetUtc  = "sunset_utc"
+    }
+}
+
+// MARK: - 1-Hourly forecast
+
+struct BOM1HourlyForecastResponse: Decodable {
+    let meta: BOMForecastMeta?
+    let fcst: [BOM1HourlyDayBlock]
+}
+
+struct BOM1HourlyDayBlock: Decodable {
+    let dateUtc: String?
+    let hourly: [BOM1HourlyPoint]?
+
+    enum CodingKeys: String, CodingKey {
+        case dateUtc = "date_utc"
+        case hourly  = "1hourly"
+    }
+}
+
+struct BOM1HourlyPoint: Decodable {
+    let timeUtc: String
+    let atm: BOM1HourlyAtm?
+
+    enum CodingKeys: String, CodingKey {
+        case timeUtc = "time_utc"
+        case atm
+    }
+}
+
+struct BOM1HourlyAtm: Decodable {
+    let surfAir: BOM1HourlySurfAir?
+
+    enum CodingKeys: String, CodingKey {
+        case surfAir = "surf_air"
+    }
+}
+
+struct BOM1HourlySurfAir: Decodable {
+    let tempCel: Double?
+    let tempApparentCel: Double?
+    let tempDewPtCel: Double?
+    let humRelativePercent: Double?
+    let wind: BOM1HourlyWind?
+    let radiation: BOM1HourlyRadiation?
+
+    enum CodingKeys: String, CodingKey {
+        case tempCel            = "temp_cel"
+        case tempApparentCel    = "temp_apparent_cel"
+        case tempDewPtCel       = "temp_dew_pt_cel"
+        case humRelativePercent = "hum_relative_percent"
+        case wind
+        case radiation
+    }
+}
+
+struct BOM1HourlyWind: Decodable {
+    let dirn10mDegT: Double?
+    let speed10mAvgMps: Double?
+    let gustSpeed10mMaxMps: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case dirn10mDegT        = "dirn_10m_deg_t"
+        case speed10mAvgMps     = "speed_10m_avg_mps"
+        case gustSpeed10mMaxMps = "gust_speed_10m_max_mps"
+    }
+}
+
+struct BOM1HourlyRadiation: Decodable {
+    let uvClearSkyCode: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case uvClearSkyCode = "uv_clear_sky_code"
+    }
+}
+
+// MARK: - 3-Hourly forecast
+
+struct BOM3HourlyForecastResponse: Decodable {
+    let meta: BOMForecastMeta?
+    let fcst: [BOM3HourlyDayBlock]
+}
+
+struct BOM3HourlyDayBlock: Decodable {
+    let dateUtc: String?
+    let threeHourly: [BOM3HourlyPoint]?
+
+    enum CodingKeys: String, CodingKey {
+        case dateUtc     = "date_utc"
+        case threeHourly = "3hourly"
+    }
+}
+
+struct BOM3HourlyPoint: Decodable {
+    let startTimeUtc: String
+    let endTimeUtc: String
+    let atm: BOM3HourlyAtm?
+
+    enum CodingKeys: String, CodingKey {
+        case startTimeUtc = "start_time_utc"
+        case endTimeUtc   = "end_time_utc"
+        case atm
+    }
+}
+
+struct BOM3HourlyAtm: Decodable {
+    let surfAir: BOM3HourlySurfAir?
+
+    enum CodingKeys: String, CodingKey {
+        case surfAir = "surf_air"
+    }
+}
+
+struct BOM3HourlySurfAir: Decodable {
+    let precip: BOM3HourlyPrecip?
+    let weather: BOMForecastWeather?
+    let cloudAmtAvgPercent: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case precip
+        case weather
+        case cloudAmtAvgPercent = "cloud_amt_avg_percent"
+    }
+}
+
+struct BOM3HourlyPrecip: Decodable {
+    let precipAnyProbabilityPercent: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case precipAnyProbabilityPercent = "precip_any_probability_percent"
     }
 }
 
@@ -253,18 +412,23 @@ struct BOMWarningInfoBlock: Decodable {
     }
 }
 
-struct BOMForecastNow: Decodable {
-    let isNight: Bool?
-    let nowLabel: String?
-    let laterLabel: String?
-    let tempNow: Int?
-    let tempLater: Int?
+// MARK: - Astro forecast
+
+struct BOMAstroForecastResponse: Decodable {
+    let meta: BOMForecastMeta?
+    let fcst: BOMAstroForecastContainer
+}
+
+struct BOMAstroForecastContainer: Decodable {
+    let daily: [BOMAstroForecastDay]
+}
+
+struct BOMAstroForecastDay: Decodable {
+    let dateUtc: String
+    let astro: BOMDailyAstro?
 
     enum CodingKeys: String, CodingKey {
-        case isNight = "is_night"
-        case nowLabel = "now_label"
-        case laterLabel = "later_label"
-        case tempNow = "temp_now"
-        case tempLater = "temp_later"
+        case dateUtc = "date_utc"
+        case astro
     }
 }

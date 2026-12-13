@@ -35,7 +35,6 @@ struct WidgetRGBColor {
 // MARK: - Dynamic Widget Theme
 
 struct WidgetTheme {
-    let isLight: Bool
     let backgroundGradient: LinearGradient
     let ambientHighlightColor: Color
 
@@ -109,7 +108,6 @@ struct WidgetTheme {
         // Evaluate perceived luminance to dynamically adapt foreground elements
         let avgLuminance = (finalTop.luminance * 0.60 + finalBottom.luminance * 0.40)
         let lightMode = avgLuminance > 0.45
-        self.isLight = lightMode
 
         if lightMode {
             // Deep, high-contrast slate & navy tones for light backgrounds
@@ -212,54 +210,6 @@ struct WidgetTheme {
             ? (WidgetRGBColor(r: 0.02, g: 0.22, b: 0.50), WidgetRGBColor(r: 0.08, g: 0.42, b: 0.78))
             : (WidgetRGBColor(r: 0.20, g: 0.62, b: 0.98), WidgetRGBColor(r: 0.06, g: 0.42, b: 0.88))
     }
-
-    /// Palette foreground styles for multi-layer weather symbols (primary: cloud/body, secondary: sun/moon/rain)
-    func symbolForeground(isNight: Bool) -> (primary: Color, secondary: Color) {
-        if isLight {
-            let secondary = isNight
-                ? Color(red: 0.28, green: 0.42, blue: 0.78)
-                : Color(red: 0.98, green: 0.58, blue: 0.00)
-            let primary = Color(red: 0.34, green: 0.46, blue: 0.60)
-            return (primary, secondary)
-        } else {
-            let secondary = isNight ? Color.cyan : Color.yellow
-            return (Color.white, secondary)
-        }
-    }
-
-    /// Color for single-layer hourly symbols
-    func hourlySymbolColor(for descriptor: String, isNight: Bool) -> Color {
-        let desc = descriptor.lowercased()
-        if isLight {
-            if desc.contains("storm") || desc.contains("thunder") {
-                return Color(red: 0.52, green: 0.22, blue: 0.76)
-            }
-            if desc.contains("rain") || desc.contains("shower") {
-                return Color(red: 0.02, green: 0.48, blue: 0.88)
-            }
-            if desc.contains("cloudy") {
-                return Color(red: 0.36, green: 0.48, blue: 0.62)
-            }
-            if isNight {
-                return Color(red: 0.28, green: 0.42, blue: 0.78)
-            }
-            return Color(red: 0.98, green: 0.56, blue: 0.00)
-        } else {
-            if desc.contains("storm") || desc.contains("thunder") {
-                return Color.purple
-            }
-            if desc.contains("rain") || desc.contains("shower") {
-                return Color.cyan
-            }
-            if desc.contains("cloudy") {
-                return Color.white.opacity(0.85)
-            }
-            if isNight {
-                return Color(red: 0.70, green: 0.75, blue: 1.0)
-            }
-            return Color.yellow
-        }
-    }
 }
 
 // MARK: - Widget Background
@@ -319,7 +269,6 @@ private struct SmallCurrentConditionsView: View {
 
     var body: some View {
         let theme = WidgetTheme(entry: entry, colorScheme: colorScheme)
-        let (symPrimary, symSecondary) = theme.symbolForeground(isNight: entry.isNight)
 
         VStack(alignment: .leading, spacing: 6) {
             // Locality Header
@@ -338,11 +287,7 @@ private struct SmallCurrentConditionsView: View {
 
             // Weather Symbol + Big Temperature
             HStack(alignment: .center, spacing: 8) {
-                Image(systemName: entry.symbolName)
-                    .font(.system(size: 34, weight: .medium))
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(symPrimary, symSecondary)
-                    .frame(width: 36, height: 36)
+                WeatherIcon(descriptor: entry.iconDescriptor, isNight: entry.isNight, size: 36)
 
                 Text("\(Int(round(entry.temp)))°")
                     .font(.system(size: 38, weight: .light, design: .rounded))
@@ -407,7 +352,6 @@ private struct MediumCurrentConditionsView: View {
 
     var body: some View {
         let theme = WidgetTheme(entry: entry, colorScheme: colorScheme)
-        let (symPrimary, symSecondary) = theme.symbolForeground(isNight: entry.isNight)
 
         HStack(spacing: 14) {
             // Left Pane: Overview
@@ -436,10 +380,7 @@ private struct MediumCurrentConditionsView: View {
                         .monospacedDigit()
                         .lineLimit(1)
 
-                    Image(systemName: entry.symbolName)
-                        .font(.system(size: 28, weight: .medium))
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(symPrimary, symSecondary)
+                    WeatherIcon(descriptor: entry.iconDescriptor, isNight: entry.isNight, size: 32)
                 }
 
                 Text(entry.conditionText)
@@ -653,10 +594,7 @@ private struct MediumHourlyOverviewView: View {
                             .font(.system(size: 11, weight: .semibold, design: .rounded))
                             .foregroundStyle(theme.textSecondary)
 
-                        Image(systemName: hour.symbolName)
-                            .font(.system(size: 18))
-                            .foregroundStyle(theme.hourlySymbolColor(for: hour.iconDescriptor, isNight: hour.isNight))
-                            .frame(height: 22)
+                        WeatherIcon(descriptor: hour.iconDescriptor, isNight: hour.isNight, size: 22)
 
                         Text("\(hour.temp)°")
                             .font(.system(size: 14, weight: .medium, design: .rounded))
@@ -748,10 +686,7 @@ private struct SmallHourlyOverviewView: View {
                             .foregroundStyle(theme.textSecondary)
                             .frame(width: 38, alignment: .leading)
 
-                        Image(systemName: hour.symbolName)
-                            .font(.system(size: 14))
-                            .foregroundStyle(theme.hourlySymbolColor(for: hour.iconDescriptor, isNight: hour.isNight))
-                            .frame(width: 18)
+                        WeatherIcon(descriptor: hour.iconDescriptor, isNight: hour.isNight, size: 18)
 
                         Text("\(hour.temp)°")
                             .font(.system(size: 13, weight: .medium, design: .rounded))
@@ -790,7 +725,6 @@ private struct LargeHourlyOverviewView: View {
 
     var body: some View {
         let theme = WidgetTheme(entry: entry, colorScheme: colorScheme)
-        let (symPrimary, symSecondary) = theme.symbolForeground(isNight: entry.isNight)
 
         VStack(alignment: .leading, spacing: 10) {
             // Header: Locality & current condition
@@ -812,10 +746,7 @@ private struct LargeHourlyOverviewView: View {
                 Spacer()
 
                 HStack(spacing: 8) {
-                    Image(systemName: entry.symbolName)
-                        .font(.system(size: 28, weight: .medium))
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(symPrimary, symSecondary)
+                    WeatherIcon(descriptor: entry.iconDescriptor, isNight: entry.isNight, size: 32)
 
                     Text("\(Int(round(entry.temp)))°C")
                         .font(.system(size: 28, weight: .light, design: .rounded))
@@ -839,10 +770,7 @@ private struct LargeHourlyOverviewView: View {
                             .font(.system(size: 11, weight: .semibold, design: .rounded))
                             .foregroundStyle(theme.textSecondary)
 
-                        Image(systemName: hour.symbolName)
-                            .font(.system(size: 18))
-                            .foregroundStyle(theme.hourlySymbolColor(for: hour.iconDescriptor, isNight: hour.isNight))
-                            .frame(height: 22)
+                        WeatherIcon(descriptor: hour.iconDescriptor, isNight: hour.isNight, size: 22)
 
                         Text("\(hour.temp)°")
                             .font(.system(size: 14, weight: .medium, design: .rounded))

@@ -4,21 +4,33 @@
 //
 
 import SwiftUI
+import Charts
 
 struct HourlyTabView: View {
     let hourly: HourlyForecastInfo?
+    var todayForecast: DailyForecastDay? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var currentStatWidth = 146.0
 
     var body: some View {
         if let hourly {
+            let chartHours = Array((([hourly.current].compactMap { $0 }) + hourly.hours).prefix(36))
             VStack(spacing: 16) {
                 if let current = hourly.current {
                     currentConditionsCard(current)
                 }
                 if !hourly.hours.isEmpty {
                     hourlyScrollCard(hourly.hours)
+                }
+                if chartHours.contains(where: { $0.uvIndex != nil }) {
+                    uvChartCard(chartHours)
+                }
+                if chartHours.contains(where: { $0.dewPoint != nil }) {
+                    comfortChartCard(chartHours)
+                }
+                if chartHours.contains(where: { $0.cloudCoverPercent != nil }) {
+                    cloudCoverChartCard(chartHours)
                 }
                 if !hourly.hours.isEmpty {
                     windScrollCard(hourly.hours)
@@ -56,9 +68,7 @@ struct HourlyTabView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Image(systemName: symbol(for: hour))
-                        .font(.system(size: 52))
-                        .symbolRenderingMode(.multicolor)
+                    WeatherIcon(descriptor: hour.iconDescriptor, isNight: hour.isNight, size: 60)
                 }
 
                 Divider()
@@ -69,8 +79,60 @@ struct HourlyTabView: View {
                     statCell(icon: "wind",           color: .gray,   label: "Wind",         value: "\(hour.windDirection) \(hour.windSpeedKmh) km/h")
                     statCell(icon: "tornado",        color: .secondary, label: "Gusts",     value: "\(hour.gustSpeedKmh) km/h")
                 }
+
+                if let banner = sunProtectionSummary(currentHour: hour) {
+                    sunProtectionBanner(windowText: banner.window, uvBadge: banner.badge, color: banner.color)
+                }
             }
         }
+    }
+
+    private func sunProtectionBanner(windowText: String, uvBadge: String, color: Color) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "sun.max.trianglebadge.exclamationmark")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Sun Protection")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text(windowText)
+                    .font(.subheadline.weight(.semibold))
+            }
+            Spacer()
+            Text(uvBadge)
+                .font(.caption.weight(.bold))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(color.opacity(0.16))
+                .foregroundStyle(color)
+                .clipShape(Capsule())
+        }
+        .padding(10)
+        .background(color.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func sunProtectionSummary(currentHour: HourlyForecastHour) -> (window: String, badge: String, color: Color)? {
+        let peakIndex = todayForecast?.uvMaxIndex
+        let peakCategory = todayForecast?.uvCategory
+        let currentUV = currentHour.uvIndex
+        guard todayForecast?.uvPeriodStart != nil || currentUV != nil else { return nil }
+
+        let window: String
+        if let start = todayForecast?.uvPeriodStart, let end = todayForecast?.uvPeriodEnd {
+            window = "\(Self.shortTimeText(start)) – \(Self.shortTimeText(end))"
+        } else if let uv = currentUV, uv >= 3 {
+            window = "UV \(Int(uv.rounded())) right now — protect skin"
+        } else {
+            window = "Low UV right now"
+        }
+
+        let displayIndex = peakIndex ?? currentUV.map { Int($0.rounded()) } ?? 0
+        let displayCategory = peakCategory ?? currentHour.uvCategory ?? "Low"
+        let badge = "UV \(displayIndex) · \(displayCategory)"
+        let color = uvColor(for: Double(displayIndex))
+        return (window, badge, color)
     }
 
     private func statCell(icon: String, color: Color, label: String, value: String) -> some View {
@@ -163,6 +225,297 @@ struct HourlyTabView: View {
                 }
             }
         }
+    }
+
+    // MARK: - UV & Sun Protection chart card
+
+    private func uvChartCard(_ hours: [HourlyForecastHour]) -> some View {
+        let points = hours.compactMap { h -> (date: Date, uv: Double)? in
+            guard let uv = h.uvIndex else { return nil }
+            return (h.rawDate, uv)
+        }
+        let maxUV = max(points.map(\.uv).max() ?? 3, 4)
+        let peakUV = points.map(\.uv).max() ?? 0
+        let currentUV = points.first?.uv ?? 0
+
+        return CardContainer {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Label("UV & Sun Protection", systemImage: "sun.max.trianglebadge.exclamationmark")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("Now \(String(format: "%.0f", currentUV)) · Peak \(String(format: "%.0f", peakUV))")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(uvColor(for: peakUV))
+                }
+
+                if let start = todayForecast?.uvPeriodStart, let end = todayForecast?.uvPeriodEnd {
+                    Text("Sun protection window: \(Self.shortTimeText(start)) – \(Self.shortTimeText(end))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Divider()
+
+                Chart {
+                    ForEach(points, id: \.date) { point in
+                        AreaMark(
+                            x: .value("Time", point.date),
+                            y: .value("UV", point.uv)
+                        )
+                        .interpolationMethod(.catmullRom)
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [uvColor(for: peakUV).opacity(0.32), uvColor(for: peakUV).opacity(0.03)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+
+                        LineMark(
+                            x: .value("Time", point.date),
+                            y: .value("UV", point.uv)
+                        )
+                        .interpolationMethod(.catmullRom)
+                        .foregroundStyle(uvColor(for: peakUV))
+                        .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+                    }
+
+                    RuleMark(y: .value("Protect", 3))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                        .foregroundStyle(.orange.opacity(0.6))
+                        .annotation(position: .top, alignment: .leading) {
+                            Text("UV 3+ Protect")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.orange)
+                        }
+                }
+                .chartYScale(domain: 0...max(ceil(maxUV + 1), 6))
+                .chartXAxis {
+                    AxisMarks(values: .stride(by: .hour, count: 6)) { value in
+                        AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                        AxisValueLabel(format: .dateTime.hour(.defaultDigits(amPM: .abbreviated)))
+                            .font(.caption2)
+                    }
+                }
+                .chartYAxis {
+                    AxisMarks(position: .trailing, values: [0, 3, 6, 11]) { value in
+                        AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                        AxisValueLabel {
+                            if let v = value.as(Int.self) {
+                                Text("\(v)").font(.caption2)
+                            }
+                        }
+                    }
+                }
+                .frame(height: 120)
+            }
+        }
+    }
+
+    // MARK: - Mugginess & Comfort chart card
+
+    private func comfortChartCard(_ hours: [HourlyForecastHour]) -> some View {
+        let points = hours.compactMap { h -> (date: Date, dewPoint: Double, comfort: String)? in
+            guard let dp = h.dewPoint, let comfort = h.comfortLevel else { return nil }
+            return (h.rawDate, dp, comfort)
+        }
+        let minDP = floor((points.map(\.dewPoint).min() ?? 5) - 2)
+        let maxDP = ceil((points.map(\.dewPoint).max() ?? 20) + 2)
+        let currentPoint = points.first
+        let accent = comfortColor(forDewPoint: currentPoint?.dewPoint ?? 14)
+
+        return CardContainer {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Label("Mugginess & Comfort", systemImage: "drop.degreesign")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if let currentPoint {
+                        Text("\(currentPoint.comfort) · \(Int(currentPoint.dewPoint.rounded()))°C dew pt")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(accent)
+                    }
+                }
+
+                Divider()
+
+                Chart {
+                    ForEach(points, id: \.date) { point in
+                        AreaMark(
+                            x: .value("Time", point.date),
+                            yStart: .value("Min", minDP),
+                            yEnd: .value("Dew Point", point.dewPoint)
+                        )
+                        .interpolationMethod(.catmullRom)
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [accent.opacity(0.28), accent.opacity(0.03)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+
+                        LineMark(
+                            x: .value("Time", point.date),
+                            y: .value("Dew Point", point.dewPoint)
+                        )
+                        .interpolationMethod(.catmullRom)
+                        .foregroundStyle(accent)
+                        .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+                    }
+
+                    if minDP < 14 && maxDP > 14 {
+                        RuleMark(y: .value("Comfy", 14))
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                            .foregroundStyle(.teal.opacity(0.45))
+                            .annotation(position: .top, alignment: .leading) {
+                                Text("14° Comfy").font(.caption2).foregroundStyle(.teal)
+                            }
+                    }
+                    if minDP < 17 && maxDP > 17 {
+                        RuleMark(y: .value("Humid", 17))
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                            .foregroundStyle(.orange.opacity(0.5))
+                            .annotation(position: .top, alignment: .leading) {
+                                Text("17° Humid").font(.caption2).foregroundStyle(.orange)
+                            }
+                    }
+                    if minDP < 20 && maxDP > 20 {
+                        RuleMark(y: .value("Muggy", 20))
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                            .foregroundStyle(.red.opacity(0.55))
+                            .annotation(position: .top, alignment: .leading) {
+                                Text("20° Muggy").font(.caption2).foregroundStyle(.red)
+                            }
+                    }
+                }
+                .chartYScale(domain: minDP...maxDP)
+                .chartXAxis {
+                    AxisMarks(values: .stride(by: .hour, count: 6)) { value in
+                        AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                        AxisValueLabel(format: .dateTime.hour(.defaultDigits(amPM: .abbreviated)))
+                            .font(.caption2)
+                    }
+                }
+                .chartYAxis {
+                    AxisMarks(position: .trailing) { value in
+                        AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                        AxisValueLabel {
+                            if let v = value.as(Double.self) {
+                                Text("\(Int(v.rounded()))°").font(.caption2)
+                            }
+                        }
+                    }
+                }
+                .frame(height: 120)
+
+                Text("Dew point: <14° Crisp · 14–16° Comfy · 17–19° Humid · 20°+ Muggy")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+    }
+
+    // MARK: - Cloud Cover chart card
+
+    private func cloudCoverChartCard(_ hours: [HourlyForecastHour]) -> some View {
+        let points = hours.compactMap { h -> (date: Date, cloud: Int)? in
+            guard let cloud = h.cloudCoverPercent else { return nil }
+            return (h.rawDate, cloud)
+        }
+        let currentCloud = points.first?.cloud
+
+        return CardContainer {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Label("Cloud Cover", systemImage: "cloud.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if let currentCloud {
+                        Text("\(currentCloud)% now")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Divider()
+
+                Chart {
+                    ForEach(points, id: \.date) { point in
+                        AreaMark(
+                            x: .value("Time", point.date),
+                            y: .value("Cloud", point.cloud)
+                        )
+                        .interpolationMethod(.stepCenter)
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [Color.indigo.opacity(0.28), Color.indigo.opacity(0.04)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+
+                        LineMark(
+                            x: .value("Time", point.date),
+                            y: .value("Cloud", point.cloud)
+                        )
+                        .interpolationMethod(.stepCenter)
+                        .foregroundStyle(.indigo)
+                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    }
+                }
+                .chartYScale(domain: 0...100)
+                .chartXAxis {
+                    AxisMarks(values: .stride(by: .hour, count: 6)) { value in
+                        AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                        AxisValueLabel(format: .dateTime.hour(.defaultDigits(amPM: .abbreviated)))
+                            .font(.caption2)
+                    }
+                }
+                .chartYAxis {
+                    AxisMarks(position: .trailing, values: [0, 50, 100]) { value in
+                        AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                        AxisValueLabel {
+                            if let v = value.as(Int.self) {
+                                Text("\(v)%").font(.caption2)
+                            }
+                        }
+                    }
+                }
+                .frame(height: 110)
+            }
+        }
+    }
+
+    private func uvColor(for uv: Double) -> Color {
+        switch uv {
+        case ..<3:   return .green
+        case ..<6:   return .yellow
+        case ..<8:   return .orange
+        case ..<11:  return .red
+        default:     return .purple
+        }
+    }
+
+    private func comfortColor(forDewPoint dp: Double) -> Color {
+        switch dp {
+        case ..<14:   return .teal
+        case 14..<17: return .green
+        case 17..<20: return .orange
+        default:      return .red
+        }
+    }
+
+    private static func shortTimeText(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "h:mma"
+        f.amSymbol = "am"
+        f.pmSymbol = "pm"
+        return f.string(from: date)
     }
 
     // MARK: - Wind speed scroll card
@@ -309,30 +662,6 @@ struct HourlyTabView: View {
         }
         return result
     }
-
-    // MARK: - Icon helpers
-
-    private func symbol(for hour: HourlyForecastHour) -> String {
-        let desc = hour.iconDescriptor.lowercased()
-        if desc.contains("storm") || desc.contains("thunder")        { return "cloud.bolt.rain.fill" }
-        if desc.contains("shower") || desc.contains("rain")          { return "cloud.rain.fill" }
-        if desc.contains("cloudy") && hour.isNight                   { return "cloud.moon.fill" }
-        if desc.contains("cloudy")                                   { return "cloud.fill" }
-        if desc.contains("partly") || desc.contains("mostly_sunny") {
-            return hour.isNight ? "cloud.moon.fill" : "cloud.sun.fill"
-        }
-        if desc.contains("hazy") || desc.contains("fog")             { return "cloud.fog.fill" }
-        return hour.isNight ? "moon.stars.fill" : "sun.max.fill"
-    }
-
-    private func symbolColor(for hour: HourlyForecastHour) -> Color {
-        let desc = hour.iconDescriptor.lowercased()
-        if desc.contains("storm")                            { return .purple }
-        if desc.contains("rain") || desc.contains("shower") { return .blue }
-        if desc.contains("cloudy")                          { return .gray }
-        if hour.isNight                                     { return .indigo }
-        return .orange
-    }
 }
 
 // MARK: - Hour column
@@ -349,10 +678,7 @@ private struct HourColumn: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(isSelected ? .primary : .secondary)
 
-            Image(systemName: conditionSymbol)
-                .font(.system(size: 20))
-                .symbolRenderingMode(.multicolor)
-                .frame(height: 24)
+            WeatherIcon(descriptor: hour.iconDescriptor, isNight: hour.isNight, size: 24)
 
             Group {
                 if hour.rainChance > 10 {
@@ -380,19 +706,6 @@ private struct HourColumn: View {
             RoundedRectangle(cornerRadius: 10)
                 .fill(isSelected ? Color.accentColor.opacity(0.12) : Color.clear)
         )
-    }
-
-    private var conditionSymbol: String {
-        let desc = hour.iconDescriptor.lowercased()
-        if desc.contains("storm") || desc.contains("thunder") { return "cloud.bolt.rain.fill" }
-        if desc.contains("shower") || desc.contains("rain")   { return "cloud.rain.fill" }
-        if desc.contains("cloudy") && hour.isNight            { return "cloud.moon.fill" }
-        if desc.contains("cloudy")                            { return "cloud.fill" }
-        if desc.contains("partly") || desc.contains("mostly_sunny") {
-            return hour.isNight ? "cloud.moon.fill" : "cloud.sun.fill"
-        }
-        if desc.contains("hazy") || desc.contains("fog")     { return "cloud.fog.fill" }
-        return hour.isNight ? "moon.stars.fill" : "sun.max.fill"
     }
 }
 
@@ -466,6 +779,15 @@ private struct HourSelectedDetail: View {
                 detailPill(symbol: "wind",                color: .teal,   label: "Wind",        value: "\(hour.windDirection) \(hour.windSpeedKmh) km/h")
                 detailPill(symbol: "tornado",             color: .gray,   label: "Gusts",       value: "\(hour.gustSpeedKmh) km/h")
                 detailPill(symbol: "humidity.fill",       color: .cyan,   label: "Humidity",    value: "\(hour.relativeHumidity)%")
+                if let uv = hour.uvIndex, let uvCat = hour.uvCategory {
+                    detailPill(symbol: "sun.max.fill", color: .yellow, label: "UV Index", value: "\(Int(uv.rounded())) · \(uvCat)")
+                }
+                if let dp = hour.dewPoint, let comfort = hour.comfortLevel {
+                    detailPill(symbol: "drop.degreesign", color: .mint, label: "Dew point", value: "\(Int(dp.rounded()))°C · \(comfort)")
+                }
+                if let cloud = hour.cloudCoverPercent {
+                    detailPill(symbol: "cloud.fill", color: .indigo, label: "Cloud cover", value: "\(cloud)%")
+                }
             }
         }
     }

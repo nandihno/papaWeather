@@ -61,6 +61,9 @@ struct ForecastCard: View {
                     if days.contains(where: { $0.rainChancePercent != nil }) {
                         Divider()
                         rainChanceChart
+                        if !heavyRainDays.isEmpty {
+                            heavyRainCallout
+                        }
                     }
 
                     if let id = selectedDayId, let day = days.first(where: { $0.id == id }) {
@@ -126,6 +129,45 @@ struct ForecastCard: View {
         }
     }
 
+    private var heavyRainDays: [(day: DailyForecastDay, p10: Int, p25: Int)] {
+        days.compactMap { day in
+            let p10 = day.rain10mmChancePercent ?? 0
+            let p25 = day.rain25mmChancePercent ?? 0
+            guard p10 >= 10 || p25 >= 10 else { return nil }
+            return (day, p10, p25)
+        }
+    }
+
+    private var heavyRainCallout: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Heavy rain risk", systemImage: "cloud.heavyrain.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.blue)
+
+            ForEach(heavyRainDays, id: \.day.id) { item in
+                HStack(spacing: 6) {
+                    Text(shortDayLabel(item.day.date))
+                        .font(.caption.weight(.semibold))
+                        .frame(width: 34, alignment: .leading)
+                    if item.p10 > 0 {
+                        Text("10mm+: \(item.p10)%")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if item.p25 > 0 {
+                        Text("· 25mm+: \(item.p25)%")
+                            .font(.caption)
+                            .foregroundStyle(.blue)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Color.blue.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
     private func rainBarColor(for chance: Int) -> LinearGradient {
         let opacity = 0.3 + 0.7 * Double(chance) / 100
         return LinearGradient(colors: [.blue.opacity(opacity), .blue.opacity(opacity * 0.6)],
@@ -157,10 +199,11 @@ private struct ForecastDayColumn: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(isSelected ? .primary : .secondary)
 
-            Image(systemName: conditionSymbol)
-                .font(.system(size: 20))
-                .symbolRenderingMode(.multicolor)
-                .frame(height: 24)
+            WeatherIcon(
+                descriptor: day.shortText ?? "",
+                rainChance: day.rainChancePercent,
+                size: 24
+            )
 
             Group {
                 if let rain = day.rainChancePercent, rain > 10 {
@@ -204,23 +247,6 @@ private struct ForecastDayColumn: View {
         outFmt.dateFormat = "EEE"
         if let d = inFmt.date(from: day.date) { return outFmt.string(from: d) }
         return day.date
-    }
-
-    private var conditionSymbol: String {
-        let text = day.shortText?.lowercased() ?? ""
-        if text.contains("storm") || text.contains("thunder") { return "cloud.bolt.rain.fill" }
-        if text.contains("shower")                             { return "cloud.rain.fill" }
-        if text.contains("rain") || text.contains("drizzle")  { return "cloud.drizzle.fill" }
-        if text.contains("snow")                               { return "snowflake" }
-        if text.contains("fog") || text.contains("mist")      { return "cloud.fog.fill" }
-        if text.contains("partly")                             { return "cloud.sun.fill" }
-        if text.contains("overcast") || text.contains("cloud"){ return "cloud.fill" }
-        if text.contains("sunny") || text.contains("fine") || text.contains("clear") { return "sun.max.fill" }
-        if let rain = day.rainChancePercent {
-            if rain >= 70 { return "cloud.rain.fill" }
-            if rain >= 40 { return "cloud.sun.rain.fill" }
-        }
-        return "sun.max.fill"
     }
 }
 
@@ -273,11 +299,24 @@ private struct ForecastSelectedDayDetail: View {
             HStack(spacing: 10) {
                 StatPill(label: "Rain", value: rainText, symbol: "cloud.rain.fill")
                 if let uv = day.uvCategory?.trimmingCharacters(in: .whitespacesAndNewlines), !uv.isEmpty {
-                    StatPill(label: "UV", value: uv, symbol: "sun.max.fill")
+                    let uvValue = day.uvMaxIndex.map { "\($0) (\(uv))" } ?? uv
+                    StatPill(label: "UV", value: uvValue, symbol: "sun.max.fill")
                 }
                 if let fire = day.fireDanger?.trimmingCharacters(in: .whitespacesAndNewlines), !fire.isEmpty {
                     StatPill(label: "Fire", value: fire, symbol: "flame.fill")
                 }
+            }
+
+            if let heavyRainText {
+                StatPill(label: "Heavy rain", value: heavyRainText, symbol: "cloud.heavyrain.fill")
+            }
+
+            if let start = day.uvPeriodStart, let end = day.uvPeriodEnd {
+                StatPill(
+                    label: "Sun protection",
+                    value: "\(Self.shortTimeText(start)) – \(Self.shortTimeText(end))",
+                    symbol: "sun.max.trianglebadge.exclamationmark"
+                )
             }
 
             if let detail = day.extendedText?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty {
@@ -300,12 +339,40 @@ private struct ForecastSelectedDayDetail: View {
 
     private var rainText: String {
         let chance = day.rainChancePercent.map { "\($0)%" } ?? "n/a"
-        guard let min = day.rainAmountMinMm else { return chance }
-        guard let max = day.rainAmountMaxMm else {
-            return min > 0 ? "\(chance) (\(min)mm)" : chance
+        let base: String
+        if let min = day.rainAmountMinMm {
+            if let max = day.rainAmountMaxMm, max > 0 {
+                base = "\(chance) (\(min)-\(max)mm)"
+            } else if min > 0 {
+                base = "\(chance) (\(min)mm)"
+            } else {
+                base = chance
+            }
+        } else {
+            base = chance
         }
-        if max > 0 { return "\(chance) (\(min)-\(max)mm)" }
-        return chance
+        if let rest = day.rainRestOfDayPercent, rest != day.rainChancePercent {
+            return "\(base) · Rest of day \(rest)%"
+        }
+        return base
+    }
+
+    private var heavyRainText: String? {
+        let p10 = day.rain10mmChancePercent ?? 0
+        let p25 = day.rain25mmChancePercent ?? 0
+        guard p10 > 0 || p25 > 0 else { return nil }
+        var parts: [String] = []
+        if p10 > 0 { parts.append("10mm+ \(p10)%") }
+        if p25 > 0 { parts.append("25mm+ \(p25)%") }
+        return parts.joined(separator: " · ")
+    }
+
+    private static func shortTimeText(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "h:mma"
+        f.amSymbol = "am"
+        f.pmSymbol = "pm"
+        return f.string(from: date)
     }
 
     private func formattedDay(_ isoDate: String) -> String {

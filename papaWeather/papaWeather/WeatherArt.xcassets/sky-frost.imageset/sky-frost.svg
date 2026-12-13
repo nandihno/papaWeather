@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 100 100">
+<defs>
+</defs>
+<g transform="translate(0 0) scale(1)">
+<g transform="rotate(0 50 50)"><path d="M50.00 50.00 L50.00 7.00" stroke="#46c2ff" stroke-width="7" stroke-linecap="round"/>
+<path d="M37 16 L50 28 L63 16" fill="none" stroke="#46c2ff" stroke-width="6" stroke-linejoin="round"/>
+</g>
+<g transform="rotate(60 50 50)"><path d="M50.00 50.00 L50.00 7.00" stroke="#46c2ff" stroke-width="7" stroke-linecap="round"/>
+<path d="M37 16 L50 28 L63 16" fill="none" stroke="#46c2ff" stroke-width="6" stroke-linejoin="round"/>
+</g>
+<g transform="rotate(120 50 50)"><path d="M50.00 50.00 L50.00 7.00" stroke="#46c2ff" stroke-width="7" stroke-linecap="round"/>
+<path d="M37 16 L50 28 L63 16" fill="none" stroke="#46c2ff" stroke-width="6" stroke-linejoin="round"/>
+</g>
+<g transform="rotate(180 50 50)"><path d="M50.00 50.00 L50.00 7.00" stroke="#46c2ff" stroke-width="7" stroke-linecap="round"/>
+<path d="M37 16 L50 28 L63 16" fill="none" stroke="#46c2ff" stroke-width="6" stroke-linejoin="round"/>
+</g>
+<g transform="rotate(240 50 50)"><path d="M50.00 50.00 L50.00 7.00" stroke="#46c2ff" stroke-width="7" stroke-linecap="round"/>
+<path d="M37 16 L50 28 L63 16" fill="none" stroke="#46c2ff" stroke-width="6" stroke-linejoin="round"/>
+</g>
+<g transform="rotate(300 50 50)"><path d="M50.00 50.00 L50.00 7.00" stroke="#46c2ff" stroke-width="7" stroke-linecap="round"/>
+<path d="M37 16 L50 28 L63 16" fill="none" stroke="#46c2ff" stroke-width="6" stroke-linejoin="round"/>
+</g>
+</g>
+</svg>

@@ -159,6 +159,32 @@ struct HourlyForecastHour: Identifiable {
     let relativeHumidity: Int
     let iconDescriptor: String
     let isNight: Bool
+    var uvIndex: Double? = nil
+    var dewPoint: Double? = nil
+    var cloudCoverPercent: Int? = nil
+
+    var uvCategory: String? {
+        guard let uvIndex else { return nil }
+        switch uvIndex {
+        case ..<3:   return "Low"
+        case ..<6:   return "Moderate"
+        case ..<8:   return "High"
+        case ..<11:  return "Very High"
+        default:     return "Extreme"
+        }
+    }
+
+    var comfortLevel: String? {
+        guard let dewPoint else { return nil }
+        switch dewPoint {
+        case ..<10:   return "Dry"
+        case 10..<14: return "Crisp"
+        case 14..<17: return "Comfortable"
+        case 17..<20: return "Humid"
+        case 20..<23: return "Muggy"
+        default:      return "Oppressive"
+        }
+    }
 
     var symbolName: String {
         let descriptor = iconDescriptor.lowercased()
@@ -304,6 +330,12 @@ struct DailyForecastDay: Identifiable {
     let now: DailyForecastNow?
     let sunriseDate: Date?
     let sunsetDate: Date?
+    var uvMaxIndex: Int? = nil
+    var uvPeriodStart: Date? = nil
+    var uvPeriodEnd: Date? = nil
+    var rainRestOfDayPercent: Int? = nil
+    var rain10mmChancePercent: Int? = nil
+    var rain25mmChancePercent: Int? = nil
 }
 
 struct DailyForecastInfo {
@@ -327,7 +359,23 @@ struct DailyForecastInfo {
                 parts.append("Fire: \(fire)")
             }
             if let uv = day.uvCategory?.trimmingCharacters(in: .whitespacesAndNewlines), !uv.isEmpty {
-                parts.append("UV: \(uv)")
+                let indexPart = day.uvMaxIndex.map { " (\($0))" } ?? ""
+                if let start = day.uvPeriodStart, let end = day.uvPeriodEnd {
+                    let tf = DateFormatter()
+                    tf.dateFormat = "h:mma"
+                    tf.amSymbol = "am"
+                    tf.pmSymbol = "pm"
+                    parts.append("UV: \(uv)\(indexPart) (\(tf.string(from: start))-\(tf.string(from: end)))")
+                } else {
+                    parts.append("UV: \(uv)\(indexPart)")
+                }
+            }
+            if let r10 = day.rain10mmChancePercent, r10 > 0 {
+                if let r25 = day.rain25mmChancePercent, r25 > 0 {
+                    parts.append("Heavy rain: 10mm+ \(r10)%, 25mm+ \(r25)%")
+                } else {
+                    parts.append("Heavy rain: 10mm+ \(r10)%")
+                }
             }
             if let nowText = nowString(for: day.now), !nowText.isEmpty {
                 parts.append(nowText)

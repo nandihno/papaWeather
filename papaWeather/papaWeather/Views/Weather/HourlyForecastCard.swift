@@ -24,10 +24,7 @@ struct HourlyForecastCard: View {
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(.secondary)
 
-                                    Image(systemName: hour.symbolName)
-                                        .font(.title3)
-                                        .foregroundStyle(hourlySymbolColor(for: hour))
-                                        .frame(height: 24)
+                                    WeatherIcon(descriptor: hour.iconDescriptor, isNight: hour.isNight, size: 24)
 
                                     Text("\(hour.temp)°")
                                         .font(.title3.weight(.medium))
@@ -57,14 +54,5 @@ struct HourlyForecastCard: View {
                 }
             }
         }
-    }
-
-    private func hourlySymbolColor(for hour: HourlyForecastHour) -> Color {
-        let desc = hour.iconDescriptor.lowercased()
-        if desc.contains("storm")                              { return .purple }
-        if desc.contains("rain") || desc.contains("shower")   { return .blue }
-        if desc.contains("cloudy")                             { return .gray }
-        if hour.isNight                                        { return .indigo }
-        return .orange
     }
 }

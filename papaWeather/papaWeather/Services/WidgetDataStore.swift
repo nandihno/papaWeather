@@ -131,17 +131,54 @@ enum WidgetDataStore {
     private static let snapshotKey = "papaWeather.widgetWeatherSnapshot"
     private static let lastCoordinateKey = "papaWeather.widgetLastCoordinate"
 
-    static func saveSnapshot(bundle: WeatherService.WeatherBundle) {
-        let hourlyCurrent = bundle.hourlyForecast?.current
-        let latest = bundle.weather.latest
+    static func saveSnapshot(
+        bundle: WeatherService.WeatherBundle,
+        astronomyFallback: AstronomicalInfo? = nil,
+        reloadTimelines: Bool = true
+    ) {
+        guard let entry = makeEntry(
+            weather: bundle.weather,
+            hourlyForecast: bundle.hourlyForecast,
+            dailyForecast: bundle.forecast,
+            astronomy: bundle.astronomy ?? astronomyFallback,
+            locality: bundle.locality
+        ) else { return }
+
+        save(entry: entry)
+        if reloadTimelines {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
+    @discardableResult
+    static func saveWidgetResult(_ result: WeatherService.WidgetWeatherResult) -> WidgetWeatherEntry? {
+        guard let entry = makeEntry(
+            weather: result.weather,
+            hourlyForecast: result.hourlyForecast,
+            locality: result.locality
+        ) else { return nil }
+
+        save(entry: entry)
+        return entry
+    }
+
+    static func makeEntry(
+        weather: WeatherInfo?,
+        hourlyForecast: HourlyForecastInfo?,
+        dailyForecast: DailyForecastInfo? = nil,
+        astronomy: AstronomicalInfo? = nil,
+        locality: String?
+    ) -> WidgetWeatherEntry? {
+        let hourlyCurrent = hourlyForecast?.current
+        let latest = weather?.latest
 
         // Require either the hourly forecast's current hour or a station observation to proceed
-        guard hourlyCurrent != nil || latest != nil else { return }
+        guard hourlyCurrent != nil || latest != nil else { return nil }
 
         let isNight: Bool
         if let hourlyCurrent {
             isNight = hourlyCurrent.isNight
-        } else if let astroDay = bundle.astronomy?.days.first,
+        } else if let astroDay = astronomy?.days.first,
                   let sunrise = astroDay.sunriseDate,
                   let sunset = astroDay.sunsetDate {
             let now = Date()
@@ -173,7 +210,7 @@ enum WidgetDataStore {
             ?? ""
 
         let rainChance: Int = hourlyCurrent?.rainChance
-            ?? bundle.forecast?.days.first?.rainChancePercent
+            ?? dailyForecast?.days.first?.rainChancePercent
             ?? 0
 
         let descriptor: String = hourlyCurrent?.iconDescriptor
@@ -189,7 +226,7 @@ enum WidgetDataStore {
             ?? latest?.symbolName(isNight: isNight)
             ?? (isNight ? "moon.stars.fill" : "sun.max.fill")
 
-        let hourlyItems: [WidgetHourlyItem] = bundle.hourlyForecast?.hours.prefix(12).map { h in
+        let hourlyItems: [WidgetHourlyItem] = hourlyForecast?.hours.prefix(12).map { h in
             WidgetHourlyItem(
                 id: h.id.uuidString,
                 date: h.rawDate,
@@ -205,10 +242,10 @@ enum WidgetDataStore {
             )
         } ?? []
 
-        let entry = WidgetWeatherEntry(
+        return WidgetWeatherEntry(
             date: .now,
-            locality: bundle.locality ?? "Current Location",
-            stationName: bundle.weather.stationName,
+            locality: locality ?? weather?.stationName ?? "Current Location",
+            stationName: weather?.stationName ?? locality ?? "",
             temp: temp,
             apparentTemp: apparentTemp,
             conditionText: conditionText,
@@ -222,9 +259,6 @@ enum WidgetDataStore {
             hourlyForecast: hourlyItems,
             isPlaceholder: false
         )
-
-        save(entry: entry)
-        WidgetCenter.shared.reloadAllTimelines()
     }
 
     static func save(entry: WidgetWeatherEntry) {

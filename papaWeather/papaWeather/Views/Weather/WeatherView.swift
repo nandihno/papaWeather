@@ -29,6 +29,7 @@ struct WeatherView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectionStore = LocationSelectionStore.shared
     @State private var selectedTab: WeatherTab = .station
     @State private var showPressureGuide = false
@@ -38,7 +39,10 @@ struct WeatherView: View {
     @State private var astronomyInfo: AstronomicalInfo?
     @State private var warnings: [WeatherWarningInfo]?
     @State private var forecastSummary = "No forecast loaded yet."
-    @State private var isLoading = false
+    @State private var refreshTask: Task<Void, Never>?
+    @State private var astronomyTask: Task<Void, Never>?
+    @State private var insightsTask: Task<Void, Never>?
+    @State private var lastSuccessfulRefresh: Date?
     @State private var hasLoaded = false
     @State private var statusMessage = "Weather hasn’t loaded yet."
     @State private var usingFallbackData = false
@@ -54,6 +58,9 @@ struct WeatherView: View {
     @State private var isAnalysingHumidity = false
     @State private var showSettings = false
     @State private var locality: String? = nil
+
+    private static let refreshAge: TimeInterval = 5 * 60
+    private var isLoading: Bool { refreshTask != nil }
 
     private var appleIntelligenceAvailable: Bool {
         SystemLanguageModel.default.availability == .available
@@ -141,14 +148,23 @@ struct WeatherView: View {
                 }
             }
         }
-        .task {
-            guard !hasLoaded else { return }
-            await performFetch()
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            guard phase == .active else { return }
+            if let lastSuccessfulRefresh,
+               Date.now.timeIntervalSince(lastSuccessfulRefresh) < Self.refreshAge {
+                return
+            }
+            fetchWeather()
         }
         .sheet(isPresented: $showAnalysis) { analysisSheet }
         .sheet(isPresented: $showSettings) { SettingsView() }
         .onChange(of: selectionStore.selection) { _, _ in
+            resetForLocationChange()
             fetchWeather()
+        }
+        .onDisappear {
+            cancelRefreshes()
+            cancelInsights()
         }
         .onChange(of: radarEnabled) { _, enabled in
             if !enabled, selectedTab == .radar { selectedTab = .station }
@@ -270,7 +286,7 @@ struct WeatherView: View {
 
     private var hourlyTab: some View {
         refreshableWeatherTab {
-            HourlyTabView(hourly: hourlyForecast)
+            HourlyTabView(hourly: hourlyForecast, todayForecast: forecastInfo?.days.first)
         }
     }
 
@@ -282,7 +298,12 @@ struct WeatherView: View {
 
     private var astroTab: some View {
         refreshableWeatherTab {
-            AstroTabView(astronomy: astronomyInfo)
+            if astronomyInfo == nil && (astronomyTask != nil || (isLoading && !hasLoaded)) {
+                ProgressView("Loading sunrise and sunset…")
+                    .padding(.top, 60)
+            } else {
+                AstroTabView(astronomy: astronomyInfo)
+            }
         }
     }
 
@@ -312,13 +333,13 @@ struct WeatherView: View {
         }
         .scrollContentBackground(.hidden)
         .scrollBounceBehavior(.always, axes: .vertical)
-        .refreshable { await performFetch() }
+        .refreshable { await startWeatherRefresh().value }
     }
 
     private var statusBanner: some View {
         VStack(alignment: .leading, spacing: 4) {
             Label {
-                Text(isLoading ? "Refreshing weather…" : statusMessage)
+                Text(isLoading && !hasLoaded ? "Refreshing weather…" : statusMessage)
             } icon: {
                 Image(systemName: usingFallbackData ? "exclamationmark.triangle.fill" : "clock")
                     .foregroundStyle(usingFallbackData ? .orange : palette.textSecondary)
@@ -361,11 +382,11 @@ struct WeatherView: View {
                 }
 
                 Button(action: analyseWeather) {
-                    Label(hasLoaded ? "Get Weather Briefing" : "Load forecast first", systemImage: "sparkles")
+                    Label(lastSuccessfulRefresh != nil ? "Get Weather Briefing" : "Load forecast first", systemImage: "sparkles")
                         .frame(minHeight: 32)
                 }
                 .buttonStyle(.bordered)
-                .disabled(!aiIsAvailable || !hasLoaded)
+                .disabled(!aiIsAvailable || lastSuccessfulRefresh == nil)
             }
         }
     }
@@ -467,11 +488,14 @@ struct WeatherView: View {
     private func runPressureAnalysis(observations: [WeatherObservation]) async {
         guard !observations.isEmpty else { return }
         isAnalysingPressure = true
-        defer { isAnalysingPressure = false }
+        defer { if !Task.isCancelled { isAnalysingPressure = false } }
         do {
-            pressureInsight = try await AppleIntelligenceService.analysePressure(observations: observations)
+            let insight = try await AppleIntelligenceService.analysePressure(observations: observations)
+            guard !Task.isCancelled else { return }
+            pressureInsight = insight
             pressureInsightError = nil
         } catch {
+            guard !Task.isCancelled else { return }
             pressureInsightError = error.localizedDescription
             pressureInsight = nil
         }
@@ -481,11 +505,14 @@ struct WeatherView: View {
     private func runHumidityAnalysis(observations: [WeatherObservation]) async {
         guard !observations.isEmpty else { return }
         isAnalysingHumidity = true
-        defer { isAnalysingHumidity = false }
+        defer { if !Task.isCancelled { isAnalysingHumidity = false } }
         do {
-            humidityInsight = try await AppleIntelligenceService.analyseHumidity(observations: observations)
+            let insight = try await AppleIntelligenceService.analyseHumidity(observations: observations)
+            guard !Task.isCancelled else { return }
+            humidityInsight = insight
             humidityInsightError = nil
         } catch {
+            guard !Task.isCancelled else { return }
             humidityInsightError = error.localizedDescription
             humidityInsight = nil
         }
@@ -607,44 +634,105 @@ struct WeatherView: View {
 
     @MainActor
     private func fetchWeather() {
-        Task { await performFetch() }
+        _ = startWeatherRefresh()
     }
 
     @MainActor
-    private func performFetch() async {
-        guard !isLoading else { return }
-        print("↻ Refreshing weather bundle...")
-        isLoading = true
-        defer { isLoading = false }
+    private func startWeatherRefresh() -> Task<Void, Never> {
+        if let refreshTask { return refreshTask }
+        let selection = selectionStore.selection
+        let task = Task { await performFetch(for: selection) }
+        refreshTask = task
+        return task
+    }
 
+    private func cancelRefreshes() {
+        refreshTask?.cancel()
+        refreshTask = nil
+        astronomyTask?.cancel()
+        astronomyTask = nil
+    }
+
+    private func cancelInsights() {
+        insightsTask?.cancel()
+        insightsTask = nil
+        isAnalysingPressure = false
+        isAnalysingHumidity = false
         pressureInsight = nil
         pressureInsightError = nil
         humidityInsight = nil
         humidityInsightError = nil
+    }
+
+    private func resetForLocationChange() {
+        cancelRefreshes()
+        cancelInsights()
+        weather = MockWeatherService.mockWeather()
+        forecastInfo = nil
+        hourlyForecast = nil
+        astronomyInfo = nil
+        warnings = nil
+        locality = nil
+        forecastSummary = "No forecast loaded yet."
+        statusMessage = "Weather hasn’t loaded yet."
+        analysisResult = nil
+        hasLoaded = false
+        lastSuccessfulRefresh = nil
+        usingFallbackData = false
+    }
+
+    private func fetchAstronomy(for location: CLLocation, selection: ActiveLocation) {
+        astronomyTask?.cancel()
+        astronomyTask = Task {
+            let astronomy = try? await WeatherService.shared.fetchAstronomy(for: location)
+            guard !Task.isCancelled else { return }
+            astronomyTask = nil
+            guard selection == selectionStore.selection else { return }
+            astronomyInfo = astronomy
+        }
+    }
+
+    @MainActor
+    private func performFetch(for selection: ActiveLocation) async {
+        defer { if !Task.isCancelled { refreshTask = nil } }
 
         do {
-            let bundle: WeatherService.WeatherBundle
-            switch selectionStore.selection {
-            case .currentDevice:
-                bundle = try await WeatherService.shared.fetchWeatherBundle()
-            case .saved(let location):
-                bundle = try await WeatherService.shared.fetchWeatherBundle(
-                    coordinate: location.coordinate,
-                    presetLocalityName: location.name
-                )
+            let service = WeatherService.shared
+            let saved = selection.savedLocation
+            let location: CLLocation
+            if let saved {
+                location = saved.coordinate
+            } else {
+                location = try await service.resolveWeatherLocation()
             }
-            weather = bundle.weather
-            Task { await runPressureAnalysis(observations: bundle.weather.observations) }
-            Task { await runHumidityAnalysis(observations: bundle.weather.observations) }
+            guard !Task.isCancelled, selection == selectionStore.selection else { return }
+            fetchAstronomy(for: location, selection: selection)
+
+            let bundle = try await service.fetchWeatherBundle(
+                coordinate: location,
+                presetLocalityName: saved?.name,
+                includeAstronomy: false
+            ) { readings in
+                guard !Task.isCancelled, selection == selectionStore.selection else { return }
+                weather = readings
+                hasLoaded = true
+                usingFallbackData = false
+                let stamp = Date.now.formatted(date: .omitted, time: .shortened)
+                statusMessage = "Last updated at \(stamp)"
+                cancelInsights()
+            }
+            guard !Task.isCancelled, selection == selectionStore.selection else { return }
 
             hourlyForecast = bundle.hourlyForecast
             forecastInfo = bundle.forecast
-            astronomyInfo = bundle.astronomy
             warnings = bundle.warnings
             if bundle.warnings != nil {
                 WeatherWarningSpotlightIndexer.refreshInBackground()
             }
-            WidgetDataStore.saveSnapshot(bundle: bundle)
+            if saved == nil {
+                WidgetDataStore.saveCoordinate(location.coordinate)
+            }
+            WidgetDataStore.saveSnapshot(bundle: bundle, astronomyFallback: astronomyInfo)
 
             if let forecast = bundle.forecast {
                 forecastSummary = forecast.debugSummary(limit: 7)
@@ -655,21 +743,18 @@ struct WeatherView: View {
             }
 
             locality = bundle.locality
-            let stamp = Date().formatted(date: .omitted, time: .shortened)
-            statusMessage = "Last updated at \(stamp)"
-            usingFallbackData = false
             analysisResult = nil
-            hasLoaded = true
-            print("✓ Weather refresh completed at \(stamp)")
+            lastSuccessfulRefresh = .now
+            insightsTask = Task {
+                let observations = bundle.weather.observations
+                async let pressure: Void = runPressureAnalysis(observations: observations)
+                async let humidity: Void = runHumidityAnalysis(observations: observations)
+                _ = await (pressure, humidity)
+            }
         } catch is CancellationError {
             return
         } catch {
-            if !hasLoaded {
-                weather = MockWeatherService.mockWeather()
-                forecastInfo = nil
-                astronomyInfo = nil
-                warnings = nil
-            }
+            guard !Task.isCancelled, selection == selectionStore.selection else { return }
             forecastSummary = "Forecast unavailable (\(error.localizedDescription))"
             statusMessage = "Refresh failed: \(error.localizedDescription)"
             usingFallbackData = true

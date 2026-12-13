@@ -89,10 +89,7 @@ struct WeatherCard: View {
     }
 
     private func conditionSymbol(_ latest: WeatherObservation?) -> some View {
-        Image(systemName: latest?.symbolName(isNight: isNight) ?? "cloud")
-            .font(.system(size: 49, weight: .medium))
-            .symbolRenderingMode(.palette)
-            .foregroundStyle(.white, isNight ? Color.cyan : Color.yellow)
+        WeatherIcon(descriptor: latest?.cloud ?? "Cloudy", isNight: isNight, size: 60)
             .accessibilityHidden(true)
     }
 

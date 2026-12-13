@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 100 100">
+<defs>
+<linearGradient id="cloud" x1="0%" y1="0%" x2="22%" y2="100%"><stop offset="0%" stop-color="#ffffff"/><stop offset="50%" stop-color="#e2f3ff"/><stop offset="100%" stop-color="#90bce6"/></linearGradient>
+<linearGradient id="rain" x1="0%" y1="0%" x2="22%" y2="100%"><stop offset="0%" stop-color="#42edff"/><stop offset="50%" stop-color="#009aff"/><stop offset="100%" stop-color="#2461ed"/></linearGradient>
+</defs>
+<g transform="translate(0 1) scale(1)">
+<path d="M25 62 A20 20 0 0 1 22 22 A26 26 0 0 1 72 18 A22 22 0 0 1 74 62Z" fill="url(#cloud)" stroke="#83acd6" stroke-width="2" stroke-linejoin="round"/>
+<path d="M11 42 Q12 27 26 27 Q30 7 50 6 Q33 11 31 32 Q17 30 11 42" fill="#ffffff" stroke="none" stroke-width="1.5" stroke-linejoin="round"/>
+</g>
+<g transform="translate(28 69) scale(1)">
+<path d="M0 0 C4 8 7 24 0 24 C-10 24 -5 7 0 0" fill="url(#rain)" stroke="none" stroke-width="1.5" stroke-linejoin="round"/>
+</g>
+<g transform="translate(50 69) scale(1)">
+<path d="M0 0 C4 8 7 24 0 24 C-10 24 -5 7 0 0" fill="url(#rain)" stroke="none" stroke-width="1.5" stroke-linejoin="round"/>
+</g>
+<g transform="translate(72 69) scale(1)">
+<path d="M0 0 C4 8 7 24 0 24 C-10 24 -5 7 0 0" fill="url(#rain)" stroke="none" stroke-width="1.5" stroke-linejoin="round"/>
+</g>
+</svg>

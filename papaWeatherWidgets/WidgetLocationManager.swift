@@ -10,6 +10,7 @@ import Foundation
 final class WidgetLocationManager: NSObject {
     private let locationManager = CLLocationManager()
     private var continuation: CheckedContinuation<CLLocation?, Never>?
+    private var timeoutTask: Task<Void, Never>?
 
     override init() {
         super.init()
@@ -17,7 +18,7 @@ final class WidgetLocationManager: NSObject {
         locationManager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     }
 
-    func currentLocation(timeoutSeconds: Double = 4.0) async -> CLLocation? {
+    func currentLocation(timeoutSeconds: Double = 3.0) async -> CLLocation? {
         guard CLLocationManager.locationServicesEnabled() else {
             return locationManager.location
         }
@@ -38,24 +39,31 @@ final class WidgetLocationManager: NSObject {
             return cached
         }
 
-        return await withTaskGroup(of: CLLocation?.self) { group in
-            group.addTask { @MainActor [weak self] in
-                guard let self else { return nil }
-                return await withCheckedContinuation { cont in
-                    self.continuation = cont
-                    self.locationManager.requestLocation()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { cont in
+                self.continuation = cont
+                self.locationManager.requestLocation()
+                self.timeoutTask = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(timeoutSeconds))
+                    guard let self else { return }
+                    self.locationManager.stopUpdatingLocation()
+                    self.finish(with: self.locationManager.location)
                 }
             }
-
-            group.addTask {
-                try? await Task.sleep(nanoseconds: UInt64(timeoutSeconds * 1_000_000_000))
-                return nil
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.locationManager.stopUpdatingLocation()
+                self?.finish(with: self?.locationManager.location)
             }
-
-            let result = await group.next() ?? nil
-            group.cancelAll()
-            return result ?? self.locationManager.location
         }
+    }
+
+    private func finish(with location: CLLocation?) {
+        timeoutTask?.cancel()
+        timeoutTask = nil
+        guard let cont = continuation else { return }
+        continuation = nil
+        cont.resume(returning: location)
     }
 }
 
@@ -64,15 +72,13 @@ extension WidgetLocationManager: @preconcurrency CLLocationManagerDelegate {
         let valid = locations.filter { $0.horizontalAccuracy >= 0 }
         let best = valid.min(by: { $0.horizontalAccuracy < $1.horizontalAccuracy }) ?? locations.last
         Task { @MainActor in
-            self.continuation?.resume(returning: best)
-            self.continuation = nil
+            self.finish(with: best)
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in
-            self.continuation?.resume(returning: manager.location)
-            self.continuation = nil
+            self.finish(with: manager.location)
         }
     }
 }
